@@ -93,6 +93,9 @@ def render(spec, lang):
          '<rect x="945" y="340" width="575" height="416" rx="28" fill="#111a23" fill-opacity="0.88" stroke="#2a3442" stroke-width="1.5"/>',
          '<rect x="975" y="368" width="5" height="30" rx="2" fill="#10d05d"/>',
          text(998, 393, "display", 32, "#f5f7fa", 700, t["panel"])]
+    if spec["end"] == "2026-12-18":
+        notice = "过渡期 165 小时，与上期不可直接比较" if lang == "zh" else "165-hour transition: not directly comparable with the previous window"
+        o.append(text(80, 315, "body", 22, "#ffc46b", 600, notice))
     for i, h in enumerate(spec[lang]["highlights"][:4]):
         y = 369 + 175 * i
         o += [f'<rect x="80" y="{y}" width="62" height="62" rx="17" fill="#0b281b" stroke="#10d05d" stroke-opacity="0.75"/>',
@@ -121,8 +124,8 @@ def render(spec, lang):
 
 
 def main():
-    spec, out = json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2])
-    data = json.loads(Path(sys.argv[3]).read_text())
+    spec, out = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")), Path(sys.argv[2])
+    data = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
     if data.get("status") != "complete" or data.get("failures"):
         raise ValueError("Posters require complete source data")
     c, summary = data["summary"]["counts"], data["summary"]
@@ -138,7 +141,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     for lang in ("zh", "en"):
         svg = out / f'HAMi-Weekly-Issue-{spec["issue"]:02d}-{TEXT[lang]["name"]}.svg'
-        svg.write_text(render(spec, lang))
+        svg.write_text(render(spec, lang), encoding="utf-8")
         subprocess.run(["rsvg-convert", "-w", "1600", str(svg), "-o", str(svg.with_suffix(".png"))], check=True)
         print(svg.with_suffix(".png"))
 

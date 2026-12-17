@@ -25,7 +25,7 @@ ISSUE_EVENTS = {
 
 def gh(args, retries=3):
     for attempt in range(retries):
-        p = subprocess.run(["gh", "api", "--hostname", "github.com", *args], capture_output=True, text=True)
+        p = subprocess.run(["gh", "api", "--hostname", "github.com", *args], capture_output=True, encoding="utf-8")
         if p.returncode == 0:
             return p.stdout
         err = p.stderr.strip()
@@ -177,11 +177,29 @@ def collect_repo(repo, start, end):
                     if inwin(rp["createdAt"]):
                         add("discussion_reply", "created", rp["url"], rp["createdAt"], gact(rp["author"]), rp["url"], d["title"], d["number"])
 
+    def public_metadata():
+        current = json.loads(gh([f"repos/{name}"]))
+        if current.get("private", True) or current.get("visibility") != "public":
+            raise ValueError("Repository is no longer public")
+        return current
+
+    try:
+        public_metadata()
+    except Exception:
+        return {"name": name, "events": [], "objects": [], "archived": repo["archived"]}, [
+            {"repository": name, "step": "visibility", "error": "Public visibility could not be verified"}]
+
     step("issues", issues)
     with ThreadPoolExecutor(6) as pool:
         for label, fn in [("issue_events", issue_events), ("comments", comments), ("reviews", reviews),
                           ("commits", commits), ("releases", releases), ("discussions", discussions)]:
             pool.submit(step, label, fn)
+
+    try:
+        public_metadata()
+    except Exception:
+        return {"name": name, "events": [], "objects": [], "archived": repo["archived"]}, [
+            {"repository": name, "step": "visibility", "error": "Public visibility could not be verified; collected content discarded"}]
 
     seen, unique = set(), []
     for e in sorted(events, key=lambda e: e["at"]):
@@ -243,7 +261,9 @@ def digest(data):
 
     def split(key):
         b = sum(v.get(key, 0) for v in s["bots"].values())
-        return f"{g(key + '_events')} (non-bot {g(key + '_events') - b}, bot {b}; unique items {g(key + '_unique')})"
+        people = sum(v.get(key, 0) for v in s["people"].values())
+        unknown = g(key + "_events") - people - b
+        return f"{g(key + '_events')} (non-bot {people}, bot {b}, unknown {unknown}; unique items {g(key + '_unique')})"
 
     L += ["## Counts (events; unique = distinct issues/PRs touched)", ""]
     for label, key in [("issues opened", "issue_opened"), ("issues closed", "issue_closed"), ("issues reopened", "issue_reopened"),
@@ -317,8 +337,8 @@ def main():
     data["summary"] = summarize(data["repositories"])
     data["summary_scope"] = "observed_only" if data["failures"] else "collected_scope"
 
-    (out / "activity.json").write_text(json.dumps(data, ensure_ascii=False, indent=1))
-    (out / "digest.md").write_text(digest(data))
+    (out / "activity.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "digest.md").write_text(digest(data), encoding="utf-8")
     print(f"wrote {out}/activity.json and {out}/digest.md; status={data['status']}; failures={len(data['failures'])}")
     if data["failures"]:
         sys.exit(2)

@@ -35,11 +35,11 @@ def demo(out):
     for lang in ('zh', 'en'):
         spec[lang] = {'highlights': [dict(tag='SYNTHETIC', line1='本地演练' if lang == 'zh' else 'Offline exercise',
                                             line2='非真实周报' if lang == 'zh' else 'Not a real report', sub='example.invalid')]}
-    (out / 'poster.json').write_text(json.dumps(spec, ensure_ascii=False, indent=2))
+    (out / 'poster.json').write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     # No avatars in the synthetic spec, so rendering has no network calls.
     for lang in ('zh', 'en'):
         svg = out / f'SYNTHETIC-{lang}.svg'
-        svg.write_text(poster.render(spec, lang))
+        svg.write_text(poster.render(spec, lang), encoding="utf-8")
         if shutil.which('rsvg-convert'):
             subprocess.run(['rsvg-convert', str(svg), '-o', str(svg.with_suffix('.png'))], check=True)
     print(f'SYNTHETIC local bundle: {out}; remote calls: none')

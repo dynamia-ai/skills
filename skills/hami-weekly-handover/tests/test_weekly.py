@@ -15,6 +15,12 @@ from offline_demo import synthetic_data, demo
 
 
 class WeeklyTests(unittest.TestCase):
+    def test_unknown_actor_is_not_a_known_person(self):
+        data = synthetic_data()
+        data['repositories'][0]['events'][1]['actor'] = None
+        data['summary'] = collect.summarize(data['repositories'])
+        self.assertIn('default-branch commits: 1 (non-bot 0, bot 0, unknown 1;', collect.digest(data))
+
     def test_transition_and_adjacent_window(self):
         start, end = resolve_window('2026-12-18', allow_future=True)
         self.assertEqual(start.isoformat(), '2026-12-11T15:00:00+08:00')
@@ -43,11 +49,11 @@ class WeeklyTests(unittest.TestCase):
                              author={'login': 'synthetic-user'}, html_url='https://example.invalid')
                         for i, at in enumerate([start-timedelta(seconds=1), start, end-timedelta(seconds=1), end])]
             return []
-        with patch.object(collect, 'paged', side_effect=paged), patch.object(collect, 'paged_until', return_value=[]):
+        with patch.object(collect, 'gh', return_value='{"private":false,"visibility":"public"}'), patch.object(collect, 'paged', side_effect=paged), patch.object(collect, 'paged_until', return_value=[]):
             result, failures = collect.collect_repo(repo, start, end)
         self.assertFalse(failures)
         self.assertEqual([e['id'] for e in result['events']], ['commit:committed:1', 'commit:committed:2'])
-        with patch.object(collect, 'paged', side_effect=LookupError('HTTP 404')), patch.object(collect, 'paged_until', return_value=[]):
+        with patch.object(collect, 'gh', return_value='{"private":false,"visibility":"public"}'), patch.object(collect, 'paged', side_effect=LookupError('HTTP 404')), patch.object(collect, 'paged_until', return_value=[]):
             _, failures = collect.collect_repo(repo, start, end)
         self.assertTrue(any(f['step'] == 'commits' for f in failures))
 
@@ -69,11 +75,12 @@ class WeeklyTests(unittest.TestCase):
                 return original(args, **kwargs)
             with patch('subprocess.run', side_effect=local_only):
                 demo(out)
-            self.assertIn('一、社区', (out / 'report-preview.md').read_text())
-            self.assertIn('二、Project-HAMi', (out / 'report-preview.md').read_text())
-            self.assertIn('165', (out / 'report-preview.md').read_text())
+            self.assertIn('一、社区', (out / 'report-preview.md').read_text(encoding="utf-8"))
+            self.assertIn('二、Project-HAMi', (out / 'report-preview.md').read_text(encoding="utf-8"))
+            self.assertIn('165', (out / 'report-preview.md').read_text(encoding="utf-8"))
             for lang in ('zh', 'en'):
-                self.assertIn('12-11 15:00', (out / f'SYNTHETIC-{lang}.svg').read_text())
+                self.assertIn('12-11 15:00', (out / f'SYNTHETIC-{lang}.svg').read_text(encoding="utf-8"))
+                self.assertIn('165', (out / f'SYNTHETIC-{lang}.svg').read_text(encoding="utf-8"))
             with self.assertRaises(FileExistsError):
                 build(synthetic_data(), out)
 
@@ -91,21 +98,21 @@ class WeeklyTests(unittest.TestCase):
                     contributors=[], zh={'highlights': []}, en={'highlights': []})
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
-            (path/'activity.json').write_text(json.dumps(data))
-            (path/'spec.json').write_text(json.dumps(spec))
+            (path/'activity.json').write_text(json.dumps(data), encoding="utf-8")
+            (path/'spec.json').write_text(json.dumps(spec), encoding="utf-8")
             argv = ['poster.py', str(path/'spec.json'), str(path/'out'), str(path/'activity.json')]
             with patch.object(sys, 'argv', argv), patch('subprocess.run') as run:
                 poster.main()
                 self.assertEqual(run.call_count, 2)
                 self.assertEqual(len(list((path/'out').glob('*.svg'))), 2)
             spec['numbers']['commits'] = 42
-            (path/'spec.json').write_text(json.dumps(spec))
+            (path/'spec.json').write_text(json.dumps(spec), encoding="utf-8")
             with patch.object(sys, 'argv', argv):
                 with self.assertRaisesRegex(ValueError, 'numbers'):
                     poster.main()
             spec['numbers']['commits'] = 1
             spec['contributors'] = ['not-in-source']
-            (path/'spec.json').write_text(json.dumps(spec))
+            (path/'spec.json').write_text(json.dumps(spec), encoding="utf-8")
             with patch.object(sys, 'argv', argv):
                 with self.assertRaisesRegex(ValueError, 'contributors'):
                     poster.main()
@@ -115,8 +122,8 @@ class WeeklyTests(unittest.TestCase):
         data['status'] = 'partial'
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
-            (path/'spec.json').write_text('{}')
-            (path/'activity.json').write_text(json.dumps(data))
+            (path/'spec.json').write_text('{}', encoding="utf-8")
+            (path/'activity.json').write_text(json.dumps(data), encoding="utf-8")
             with patch.object(sys, 'argv', ['poster.py', str(path/'spec.json'), str(path/'out'), str(path/'activity.json')]):
                 with self.assertRaisesRegex(ValueError, 'complete'):
                     poster.main()
